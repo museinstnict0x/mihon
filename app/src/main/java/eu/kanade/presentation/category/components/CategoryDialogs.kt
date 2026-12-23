@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.tachiyomi.util.category.CategoryPassword
 import eu.kanade.presentation.category.visualName
@@ -310,6 +310,13 @@ fun CategoryPasswordDialog(
     val password = passwordState.text.toString()
     val confirm = confirmState.text.toString()
 
+    // Masks the typed password; the state keeps the real text
+    val passwordMask = remember {
+        OutputTransformation {
+            if (length > 0) replace(0, length, "\u2022".repeat(length))
+        }
+    }
+
     val tooShort = password.isNotEmpty() && password.length < CategoryPassword.MIN_LENGTH
     val mismatch = confirm.isNotEmpty() && confirm != password
     val focusRequester = remember { FocusRequester() }
@@ -368,7 +375,7 @@ fun CategoryPasswordDialog(
                         }
                     },
                     isError = tooShort,
-                    visualTransformation = PasswordVisualTransformation(),
+                    outputTransformation = passwordMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
@@ -382,7 +389,7 @@ fun CategoryPasswordDialog(
                         }
                     },
                     isError = mismatch,
-                    visualTransformation = PasswordVisualTransformation(),
+                    outputTransformation = passwordMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
@@ -406,6 +413,11 @@ fun CategoryPasswordPromptDialog(
     val passwordState = rememberTextFieldState()
     val password = passwordState.text.toString()
     val focusRequester = remember { FocusRequester() }
+    val passwordMask = remember {
+        OutputTransformation {
+            if (length > 0) replace(0, length, "\u2022".repeat(length))
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -440,7 +452,7 @@ fun CategoryPasswordPromptDialog(
                         }
                     },
                     isError = error,
-                    visualTransformation = PasswordVisualTransformation(),
+                    outputTransformation = passwordMask,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
