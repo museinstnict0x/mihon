@@ -82,12 +82,11 @@ fun CategoryScreen() {
             CategoryPasswordPromptDialog(
                 title = stringResource(MR.strings.action_remove_category_password),
                 description = stringResource(MR.strings.category_lock_enter_current_password),
-                error = false,
+                error = dialog.error,
                 onDismissRequest = viewModel::dismissDialog,
-                onSubmit = {
-                    viewModel.removeCategoryPassword(dialog.category, it)
-                    viewModel.dismissDialog()
-                },
+                // The view model closes the prompt itself once the password is confirmed, and keeps it
+                // open with an error while it is wrong
+                onSubmit = { viewModel.removeCategoryPassword(dialog.category, it) },
             )
         }
     }

@@ -755,18 +755,21 @@ class LibraryViewModel(
             return
         }
         viewModelScope.launch {
-            val match = withContext(Dispatchers.Default) {
-                hidden.firstOrNull { CategoryPassword.verify(password, it.passwordHash) }
+            // Every hidden category the password matches is unlocked together, so categories sharing
+            // a password all appear rather than only the first one found
+            val matches = withContext(Dispatchers.Default) {
+                hidden.filter { CategoryPassword.verify(password, it.passwordHash) }
             }
-            if (match == null) {
+            if (matches.isEmpty()) {
                 dialog.update { Dialog.UnlockCategory(error = true) }
                 return@launch
             }
 
+            val unlockedIds = matches.mapTo(mutableSetOf()) { it.id }
             dialog.update { null }
-            val newIndex = state.value.displayedCategoriesIncluding(setOf(match.id))
-                .indexOfFirst { it.id == match.id }
-            unlockedCategories.update { it + match.id }
+            val newIndex = state.value.displayedCategoriesIncluding(unlockedIds)
+                .indexOfFirst { it.id in unlockedIds }
+            unlockedCategories.update { it + unlockedIds }
             if (newIndex >= 0) {
                 activeCategoryIndex.update { newIndex }
                 libraryPreferences.lastUsedCategory.set(newIndex)

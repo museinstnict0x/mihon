@@ -120,10 +120,12 @@ class CategoryViewModel(
                 CategoryPassword.verify(password, category.passwordHash)
             }
             if (!matches) {
-                _events.send(CategoryEvent.IncorrectPassword)
+                // Keep the prompt open with its error and leave the category locked
+                dialog.update { CategoryDialog.RemoveLock(category, error = true) }
                 return@launch
             }
             setCategoryLock.await(category.id, hidden = false, passwordHash = null)
+            dialog.update { null }
         }
     }
 
@@ -141,7 +143,7 @@ sealed interface CategoryDialog {
     data class Rename(val category: Category) : CategoryDialog
     data class Delete(val category: Category) : CategoryDialog
     data class Lock(val category: Category) : CategoryDialog
-    data class RemoveLock(val category: Category) : CategoryDialog
+    data class RemoveLock(val category: Category, val error: Boolean = false) : CategoryDialog
 }
 
 sealed interface CategoryEvent {

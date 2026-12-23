@@ -338,10 +338,9 @@ fun CategoryPasswordDialog(
             Row {
                 if (hasPassword) {
                     TextButton(
-                        onClick = {
-                            onRemovePassword()
-                            onDismissRequest()
-                        },
+                        // The caller swaps this dialog for the current-password prompt, so dismissing
+                        // here would close the one it just opened
+                        onClick = onRemovePassword,
                     ) {
                         Text(text = stringResource(MR.strings.action_remove_category_password))
                     }
