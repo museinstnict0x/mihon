@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,10 +17,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.util.fastAll
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.category.components.CategoryPasswordPromptDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
@@ -67,6 +72,21 @@ fun LibraryTab() {
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // A hidden category is unlocked only while it is on screen: leaving the library or leaving the app locks it again
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.lockCategories()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.lockCategories()
+        }
+    }
+
     val onClickRefresh: suspend (Category?) -> Boolean = { category ->
         val started = LibraryUpdateWorker.startNow(context.workManager, category)
         scope.launch {
@@ -113,6 +133,7 @@ fun LibraryTab() {
                 onSearchQueryChange = viewModel::search,
                 // For scroll overlay when no tab
                 scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                onLongClickTitle = viewModel::showUnlockDialog,
             )
         },
         bottomBar = {
@@ -224,6 +245,15 @@ fun LibraryTab() {
                     viewModel.removeMangas(dialog.manga, deleteManga, deleteChapter)
                     viewModel.clearSelection()
                 },
+            )
+        }
+        is LibraryViewModel.Dialog.UnlockCategory -> {
+            CategoryPasswordPromptDialog(
+                title = stringResource(MR.strings.action_unlock_category),
+                description = stringResource(MR.strings.category_lock_enter_password),
+                error = dialog.error,
+                onDismissRequest = onDismissRequest,
+                onSubmit = viewModel::submitPassword,
             )
         }
         null -> {}

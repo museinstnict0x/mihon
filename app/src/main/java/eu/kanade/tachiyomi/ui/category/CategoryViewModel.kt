@@ -10,6 +10,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,13 +22,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.DeleteCategory
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.RenameCategory
+import tachiyomi.domain.category.interactor.SetCategoryLock
 import tachiyomi.domain.category.interactor.ReorderCategory
 import tachiyomi.domain.category.model.Category
+import eu.kanade.tachiyomi.util.category.CategoryPassword
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,6 +45,7 @@ class CategoryViewModel(
     private val deleteCategory: DeleteCategory,
     private val reorderCategory: ReorderCategory,
     private val renameCategory: RenameCategory,
+    private val setCategoryLock: SetCategoryLock,
 ) : ViewModel() {
 
     private val _events: Channel<CategoryEvent> = Channel()
@@ -96,6 +101,32 @@ class CategoryViewModel(
         }
     }
 
+    /**
+     * Stores a salted hash of the password and hides the category at the same time.
+     */
+    fun setCategoryPassword(category: Category, password: String) {
+        viewModelScope.launch {
+            val hash = withContext(Dispatchers.Default) { CategoryPassword.hash(password) }
+            setCategoryLock.await(category.id, hidden = true, passwordHash = hash)
+        }
+    }
+
+    /**
+     * Clears the password and shows the category again, once the current password is confirmed.
+     */
+    fun removeCategoryPassword(category: Category, password: String) {
+        viewModelScope.launch {
+            val matches = withContext(Dispatchers.Default) {
+                CategoryPassword.verify(password, category.passwordHash)
+            }
+            if (!matches) {
+                _events.send(CategoryEvent.IncorrectPassword)
+                return@launch
+            }
+            setCategoryLock.await(category.id, hidden = false, passwordHash = null)
+        }
+    }
+
     fun showDialog(dialog: CategoryDialog) {
         this.dialog.update { dialog }
     }
@@ -109,11 +140,14 @@ sealed interface CategoryDialog {
     data object Create : CategoryDialog
     data class Rename(val category: Category) : CategoryDialog
     data class Delete(val category: Category) : CategoryDialog
+    data class Lock(val category: Category) : CategoryDialog
+    data class RemoveLock(val category: Category) : CategoryDialog
 }
 
 sealed interface CategoryEvent {
     sealed class LocalizedMessage(val stringRes: StringResource) : CategoryEvent
     data object InternalError : LocalizedMessage(MR.strings.internal_error)
+    data object IncorrectPassword : LocalizedMessage(MR.strings.error_wrong_password)
 }
 
 sealed interface CategoryScreenState {

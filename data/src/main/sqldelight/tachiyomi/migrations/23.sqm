@@ -1,0 +1,4 @@
+-- Hidden library categories, protected by an optional password.
+-- Both columns are additive with defaults, so existing rows keep their data and stay visible.
+ALTER TABLE category ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE category ADD COLUMN password_hash TEXT;

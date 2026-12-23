@@ -2,7 +2,9 @@ CREATE TABLE category(
     id INTEGER NOT NULL PRIMARY KEY,
     name TEXT NOT NULL,
     `order` INTEGER NOT NULL UNIQUE,
-    flags INTEGER NOT NULL
+    flags INTEGER NOT NULL,
+    hidden INTEGER AS Boolean NOT NULL DEFAULT 0,
+    password_hash TEXT
 );
 
 -- Insert system category
@@ -17,17 +19,17 @@ BEGIN SELECT CASE
 END;
 
 getCategory:
-SELECT id, name, `order`, flags
+SELECT id, name, `order`, flags, hidden, password_hash
 FROM category
 WHERE id = :id;
 
 getCategories:
-SELECT id, name, `order`, flags
+SELECT id, name, `order`, flags, hidden, password_hash
 FROM category
 ORDER BY `order`;
 
 getCategoriesByMangaId:
-SELECT C.id, C.name, C.`order`, C.flags
+SELECT C.id, C.name, C.`order`, C.flags, C.hidden, C.password_hash
 FROM category C
 JOIN manga_category MC
 ON C.id = MC.category_id
@@ -35,7 +37,7 @@ WHERE MC.manga_id = :mangaId
 ORDER BY C.`order`;
 
 getCategoriesByMangaIds:
-SELECT MC.manga_id, C.id, C.name, C.`order`, C.flags
+SELECT MC.manga_id, C.id, C.name, C.`order`, C.flags, C.hidden, C.password_hash
 FROM category C
 JOIN manga_category MC
 ON C.id = MC.category_id
@@ -76,3 +78,9 @@ WHERE id = :id;
 updateAllFlags:
 UPDATE category
 SET flags = :flags;
+
+-- A category is hidden and locked at the same time, so both move together
+updateLock:
+UPDATE category
+SET hidden = :hidden, password_hash = :passwordHash
+WHERE id = :id;

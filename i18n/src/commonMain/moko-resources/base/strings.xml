@@ -1109,4 +1109,14 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+    <string name="action_category_lock">Category password</string>
+    <string name="action_remove_category_password">Remove password</string>
+    <string name="action_unlock_category">Unlock a hidden category</string>
+    <string name="category_lock_summary">The password is asked every time you open this category. While it is locked the category stays out of the tabs, filters, counts, updates and category pickers.</string>
+    <string name="category_lock_confirm_password">Confirm password</string>
+    <string name="category_lock_passwords_differ">Passwords do not match</string>
+    <string name="category_lock_password_too_short">Use at least %d characters</string>
+    <string name="category_lock_enter_password">Enter the password of a hidden category</string>
+    <string name="category_lock_enter_current_password">Enter the current password to remove it</string>
+    <string name="error_wrong_password">Wrong password</string>
 </resources>

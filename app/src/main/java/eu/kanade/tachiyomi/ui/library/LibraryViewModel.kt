@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.util.category.CategoryPassword
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.CoroutineScope
@@ -111,6 +112,10 @@ class LibraryViewModel(
 
     private val activeCategoryIndex = MutableStateFlow(libraryPreferences.lastUsedCategory.get())
 
+    // Categories unlocked with their password in this screen only. Everything leaves this set as soon as the
+    // category is left, so the password is asked again the next time it is opened.
+    private val unlockedCategories = MutableStateFlow(emptySet<Long>())
+
     private val displayPreferences = combine(
         libraryPreferences.categoryTabs.changes(),
         libraryPreferences.categoryNumberOfItems.changes(),
@@ -190,7 +195,8 @@ class LibraryViewModel(
         library,
         combine(searchQuery, selection, dialog, ::Triple),
         combine(activeCategoryIndex, displayPreferences, hasActiveFilters, ::Triple),
-    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters) ->
+        unlockedCategories,
+    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters), unlocked ->
         State(
             isLoading = library == null,
             searchQuery = searchQuery,
@@ -203,6 +209,7 @@ class LibraryViewModel(
             libraryData = library?.data ?: LibraryData(),
             activeCategoryIndex = activeCategoryIndex,
             groupedFavorites = library?.groupedFavorites.orEmpty(),
+            unlockedCategoryIds = unlocked,
         )
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
@@ -712,11 +719,66 @@ class LibraryViewModel(
     }
 
     fun updateActiveCategoryIndex(index: Int) {
+        val current = state.value
+        val target = current.displayedCategories.getOrNull(index)
+        val unlocked = unlockedCategories.value
+        if (target != null && unlocked.isNotEmpty() && target.id !in unlocked) {
+            // Moving to another category locks the unlocked one again, so the password is asked on the next visit
+            val remaining = current.displayedCategories.filterNot { it.id in unlocked }
+            unlockedCategories.update { emptySet() }
+            val newIndex = remaining.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+            activeCategoryIndex.update { newIndex }
+            libraryPreferences.lastUsedCategory.set(newIndex.coerceIn(0, remaining.lastIndex.coerceAtLeast(0)))
+            return
+        }
+
         activeCategoryIndex.update { index }
         // Coerce here rather than reading it back off [state], which is derived asynchronously
         // and would still hold the previous index at this point.
-        val lastIndex = state.value.displayedCategories.lastIndex.coerceAtLeast(0)
+        val lastIndex = current.displayedCategories.lastIndex.coerceAtLeast(0)
         libraryPreferences.lastUsedCategory.set(index.coerceIn(0, lastIndex))
+    }
+
+    /**
+     * Opens the password prompt, but only when there is a hidden category to unlock. A library without one
+     * shows nothing, so the entry point stays invisible.
+     */
+    fun showUnlockDialog() {
+        if (state.value.hiddenCategories.isEmpty()) return
+        dialog.update { Dialog.UnlockCategory() }
+    }
+
+    fun submitPassword(password: String) {
+        val hidden = state.value.hiddenCategories
+        if (hidden.isEmpty()) {
+            dialog.update { null }
+            return
+        }
+        viewModelScope.launch {
+            val match = withContext(Dispatchers.Default) {
+                hidden.firstOrNull { CategoryPassword.verify(password, it.passwordHash) }
+            }
+            if (match == null) {
+                dialog.update { Dialog.UnlockCategory(error = true) }
+                return@launch
+            }
+
+            dialog.update { null }
+            val newIndex = state.value.displayedCategoriesIncluding(setOf(match.id))
+                .indexOfFirst { it.id == match.id }
+            unlockedCategories.update { it + match.id }
+            if (newIndex >= 0) {
+                activeCategoryIndex.update { newIndex }
+                libraryPreferences.lastUsedCategory.set(newIndex)
+            }
+        }
+    }
+
+    /**
+     * Locks every unlocked category again. Called when the library is left.
+     */
+    fun lockCategories() {
+        unlockedCategories.update { emptySet() }
     }
 
     fun openChangeCategoryDialog() {
@@ -759,6 +821,7 @@ class LibraryViewModel(
         ) : Dialog
 
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class UnlockCategory(val error: Boolean = false) : Dialog
     }
 
     @Immutable
@@ -804,8 +867,19 @@ class LibraryViewModel(
         val libraryData: LibraryData = LibraryData(),
         private val activeCategoryIndex: Int = 0,
         private val groupedFavorites: Map<Category, List</* LibraryItem */ Long>> = emptyMap(),
+        private val unlockedCategoryIds: Set<Long> = emptySet(),
     ) {
-        val displayedCategories: List<Category> = groupedFavorites.keys.toList()
+        // A hidden category is listed only while it is unlocked, so it stays out of the tabs, the filters,
+        // the counts and the category pickers
+        val displayedCategories: List<Category>
+            get() = displayedCategoriesIncluding(unlockedCategoryIds)
+
+        fun displayedCategoriesIncluding(unlocked: Set<Long>): List<Category> {
+            return groupedFavorites.keys.filter { !it.hidden || it.id in unlocked }
+        }
+
+        val hiddenCategories: List<Category>
+            get() = groupedFavorites.keys.filter { it.hidden }
 
         val coercedActiveCategoryIndex = activeCategoryIndex.coerceIn(
             minimumValue = 0,

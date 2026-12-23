@@ -75,6 +75,15 @@ AND (
         )
     )
 )
+-- Chapters of a manga that sits only in hidden categories stay out of the feed. A manga with no category at
+-- all is in the default one and is kept.
+AND NOT EXISTS (
+    SELECT 1
+    FROM manga_category
+    JOIN category ON category.id = manga_category.category_id
+    WHERE manga_category.manga_id = mangaId
+    AND category.hidden = 0
+)
 ORDER BY dateFetch DESC
 LIMIT :limit;
 

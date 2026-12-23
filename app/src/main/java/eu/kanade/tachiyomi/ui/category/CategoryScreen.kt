@@ -10,10 +10,14 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.CategoryScreen
 import eu.kanade.presentation.category.components.CategoryCreateDialog
 import eu.kanade.presentation.category.components.CategoryDeleteDialog
+import eu.kanade.presentation.category.components.CategoryPasswordDialog
+import eu.kanade.presentation.category.components.CategoryPasswordPromptDialog
 import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.tachiyomi.util.system.toast
+import tachiyomi.i18n.MR
 import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
@@ -36,6 +40,7 @@ fun CategoryScreen() {
         onClickCreate = { viewModel.showDialog(CategoryDialog.Create) },
         onClickRename = { viewModel.showDialog(CategoryDialog.Rename(it)) },
         onClickDelete = { viewModel.showDialog(CategoryDialog.Delete(it)) },
+        onClickLock = { viewModel.showDialog(CategoryDialog.Lock(it)) },
         onChangeOrder = viewModel::changeOrder,
         navigateUp = navigator::pop,
     )
@@ -62,6 +67,27 @@ fun CategoryScreen() {
                 onDismissRequest = viewModel::dismissDialog,
                 onDelete = { viewModel.deleteCategory(dialog.category.id) },
                 category = dialog.category.name,
+            )
+        }
+        is CategoryDialog.Lock -> {
+            CategoryPasswordDialog(
+                categoryName = dialog.category.name,
+                hasPassword = !dialog.category.passwordHash.isNullOrEmpty(),
+                onDismissRequest = viewModel::dismissDialog,
+                onSetPassword = { viewModel.setCategoryPassword(dialog.category, it) },
+                onRemovePassword = { viewModel.showDialog(CategoryDialog.RemoveLock(dialog.category)) },
+            )
+        }
+        is CategoryDialog.RemoveLock -> {
+            CategoryPasswordPromptDialog(
+                title = stringResource(MR.strings.action_remove_category_password),
+                description = stringResource(MR.strings.category_lock_enter_current_password),
+                error = false,
+                onDismissRequest = viewModel::dismissDialog,
+                onSubmit = {
+                    viewModel.removeCategoryPassword(dialog.category, it)
+                    viewModel.dismissDialog()
+                },
             )
         }
     }

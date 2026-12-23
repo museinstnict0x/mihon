@@ -52,8 +52,8 @@ class CategoryRepositoryImpl(
 
     override suspend fun getCategoriesByMangaIds(mangaIds: List<Long>): Map<Long, List<Category>> {
         return database.categoryQueries
-            .getCategoriesByMangaIds(mangaIds) { mangaId, id, name, order, flags ->
-                mangaId to mapCategory(id, name, order, flags)
+            .getCategoriesByMangaIds(mangaIds) { mangaId, id, name, order, flags, hidden, passwordHash ->
+                mangaId to mapCategory(id, name, order, flags, hidden, passwordHash)
             }
             .awaitAsList()
             .groupBy({ it.first }, { it.second })
@@ -81,6 +81,10 @@ class CategoryRepositoryImpl(
         database.categoryQueries.updateAllFlags(flags = flags)
     }
 
+    override suspend fun updateLock(categoryId: Long, hidden: Boolean, passwordHash: String?) {
+        database.categoryQueries.updateLock(hidden = hidden, passwordHash = passwordHash, id = categoryId)
+    }
+
     override suspend fun updateAllOrders(orderedIds: List<Long>) {
         database.transaction {
             val current = database.categoryQueries.getUserCategoryIds().awaitAsList()
@@ -103,12 +107,16 @@ class CategoryRepositoryImpl(
         name: String,
         order: Long,
         flags: Long,
+        hidden: Boolean,
+        passwordHash: String?,
     ): Category {
         return Category(
             id = id,
             name = name,
             order = order,
             flags = flags,
+            hidden = hidden,
+            passwordHash = passwordHash,
         )
     }
 }

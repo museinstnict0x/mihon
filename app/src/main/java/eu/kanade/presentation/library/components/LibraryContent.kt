@@ -112,8 +112,20 @@ fun LibraryContent(
             )
         }
 
-        LaunchedEffect(pagerState.currentPage) {
-            onChangeCurrentPage(pagerState.currentPage)
+        // Settled rather than current, so an animation through other pages does not report them as opened
+        LaunchedEffect(pagerState.settledPage) {
+            onChangeCurrentPage(pagerState.settledPage)
+        }
+
+        // A category that has just become visible again, like a hidden one unlocked with its password, is
+        // shown straight away
+        LaunchedEffect(currentPage, categories.size) {
+            if (currentPage in categories.indices &&
+                currentPage != pagerState.currentPage &&
+                !pagerState.isScrollInProgress
+            ) {
+                pagerState.scrollToPage(currentPage)
+            }
         }
     }
 }

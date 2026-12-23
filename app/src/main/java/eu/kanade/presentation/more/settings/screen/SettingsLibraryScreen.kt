@@ -49,7 +49,9 @@ data object SettingsLibraryScreen : SearchableSettings {
         val context = LocalContext.current
         val getCategories = remember { context.appGraph.getCategories }
         val libraryPreferences = remember { context.appGraph.libraryPreferences }
-        val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
+        val categories by getCategories.subscribe().collectAsState(initial = emptyList())
+        // Hidden categories stay out of every picker until they are unlocked in the library
+        val allCategories = categories.filterNot { it.hidden }
 
         return listOf(
             getCategoriesGroup(allCategories, libraryPreferences),

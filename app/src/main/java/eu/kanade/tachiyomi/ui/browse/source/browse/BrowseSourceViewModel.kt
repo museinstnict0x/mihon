@@ -294,7 +294,7 @@ class BrowseSourceViewModel(
     suspend fun getCategories(): List<Category> {
         return getCategories.subscribe()
             .firstOrNull()
-            ?.filterNot { it.isSystemCategory }
+            ?.filterNot { it.isSystemCategory || it.hidden }
             .orEmpty()
     }
 

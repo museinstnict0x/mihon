@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import eu.kanade.core.preference.asToggleableState
+import eu.kanade.tachiyomi.util.category.CategoryPassword
 import eu.kanade.presentation.category.visualName
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
@@ -291,4 +295,160 @@ fun ChangeCategoryDialog(
             }
         },
     )
+}
+
+@Composable
+fun CategoryPasswordDialog(
+    categoryName: String,
+    hasPassword: Boolean,
+    onDismissRequest: () -> Unit,
+    onSetPassword: (String) -> Unit,
+    onRemovePassword: () -> Unit,
+) {
+    val passwordState = rememberTextFieldState()
+    val confirmState = rememberTextFieldState()
+    val password = passwordState.text.toString()
+    val confirm = confirmState.text.toString()
+
+    val tooShort = password.isNotEmpty() && password.length < CategoryPassword.MIN_LENGTH
+    val mismatch = confirm.isNotEmpty() && confirm != password
+    val focusRequester = remember { FocusRequester() }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            TextButton(
+                enabled = password.length >= CategoryPassword.MIN_LENGTH && confirm == password,
+                onClick = {
+                    onSetPassword(password)
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = stringResource(MR.strings.action_ok))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (hasPassword) {
+                    TextButton(
+                        onClick = {
+                            onRemovePassword()
+                            onDismissRequest()
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_remove_category_password))
+                    }
+                }
+                TextButton(onClick = onDismissRequest) {
+                    Text(text = stringResource(MR.strings.action_cancel))
+                }
+            }
+        },
+        title = {
+            Text(text = stringResource(MR.strings.action_category_lock))
+        },
+        text = {
+            Column {
+                Text(text = categoryName, style = MaterialTheme.typography.titleSmall)
+                Text(text = stringResource(MR.strings.category_lock_summary))
+                OutlinedTextField(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    state = passwordState,
+                    label = { Text(text = stringResource(MR.strings.password)) },
+                    supportingText = {
+                        if (tooShort) {
+                            Text(
+                                text = stringResource(
+                                    MR.strings.category_lock_password_too_short,
+                                    CategoryPassword.MIN_LENGTH,
+                                ),
+                            )
+                        }
+                    },
+                    isError = tooShort,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    state = confirmState,
+                    label = { Text(text = stringResource(MR.strings.category_lock_confirm_password)) },
+                    supportingText = {
+                        if (mismatch) {
+                            Text(text = stringResource(MR.strings.category_lock_passwords_differ))
+                        }
+                    },
+                    isError = mismatch,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
+            }
+        },
+    )
+
+    LaunchedEffect(focusRequester) {
+        focusRequester.requestFocus()
+    }
+}
+
+@Composable
+fun CategoryPasswordPromptDialog(
+    title: String,
+    description: String,
+    error: Boolean,
+    onDismissRequest: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    val passwordState = rememberTextFieldState()
+    val password = passwordState.text.toString()
+    val focusRequester = remember { FocusRequester() }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            TextButton(
+                enabled = password.isNotEmpty(),
+                onClick = { onSubmit(password) },
+            ) {
+                Text(text = stringResource(MR.strings.action_ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        title = {
+            Text(text = title)
+        },
+        text = {
+            Column {
+                Text(text = description)
+                OutlinedTextField(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    state = passwordState,
+                    label = { Text(text = stringResource(MR.strings.password)) },
+                    supportingText = {
+                        if (error) {
+                            Text(text = stringResource(MR.strings.error_wrong_password))
+                        }
+                    },
+                    isError = error,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
+            }
+        },
+    )
+
+    LaunchedEffect(focusRequester) {
+        focusRequester.requestFocus()
+    }
 }

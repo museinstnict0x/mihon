@@ -519,7 +519,7 @@ class MangaViewModel(
      * @return List of categories, not including the default category
      */
     suspend fun getCategories(): List<Category> {
-        return getCategories.await().filterNot { it.isSystemCategory }
+        return getCategories.await().filterNot { it.isSystemCategory || it.hidden }
     }
 
     /**
