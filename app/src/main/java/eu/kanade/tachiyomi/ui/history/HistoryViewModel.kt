@@ -170,6 +170,13 @@ class HistoryViewModel(
         return getCategories.await().filterNot { it.isSystemCategory || it.hidden }
     }
 
+    /**
+     * Hidden categories, which the category picker lists only after their password.
+     */
+    private suspend fun getHiddenCategories(): List<Category> {
+        return getCategories.await().filter { it.hidden && !it.passwordHash.isNullOrEmpty() }
+    }
+
     private fun moveMangaToCategory(mangaId: Long, categories: Category?) {
         val categoryIds = listOfNotNull(categories).map { it.id }
         moveMangaToCategory(mangaId, categoryIds)
@@ -213,6 +220,7 @@ class HistoryViewModel(
         viewModelScope.launch {
             // Move to default category if applicable
             val categories = getCategories()
+            val hiddenCategories = getHiddenCategories()
             val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
             val defaultCategory = categories.find { it.id == defaultCategoryId }
 
@@ -225,7 +233,7 @@ class HistoryViewModel(
                 }
 
                 // Automatic 'Default' or no categories
-                defaultCategoryId == 0L || categories.isEmpty() -> {
+                defaultCategoryId == 0L || (categories.isEmpty() && hiddenCategories.isEmpty()) -> {
                     val result = updateManga.awaitUpdateFavorite(manga.id, true)
                     if (!result) return@launch
                     moveMangaToCategory(manga.id, null)
@@ -247,11 +255,13 @@ class HistoryViewModel(
     fun showChangeCategoryDialog(manga: Manga) {
         viewModelScope.launch {
             val categories = getCategories()
+            val hiddenCategories = getHiddenCategories()
             val selection = getMangaCategoryIds(manga)
             dialog.update {
                 Dialog.ChangeCategory(
                     manga = manga,
                     initialSelection = categories.mapAsCheckboxState { it.id in selection },
+                    hiddenSelection = hiddenCategories.mapAsCheckboxState { it.id in selection },
                 )
             }
         }
@@ -271,6 +281,7 @@ class HistoryViewModel(
         data class ChangeCategory(
             val manga: Manga,
             val initialSelection: List<CheckboxState<Category>>,
+            val hiddenSelection: List<CheckboxState<Category>> = emptyList(),
         ) : Dialog
         data class Migrate(val target: Manga, val current: Manga) : Dialog
     }

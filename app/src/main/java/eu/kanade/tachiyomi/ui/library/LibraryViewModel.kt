@@ -791,11 +791,16 @@ class LibraryViewModel(
 
             // Hide the default category because it has a different behavior than the ones from db.
             val categories = state.value.displayedCategories.filter { it.id != 0L }
+            // Hidden categories are offered by the picker itself, behind their password, unless the library
+            // already has them unlocked and they are listed above
+            val displayedIds = categories.mapTo(mutableSetOf()) { it.id }
+            val hiddenCategories = state.value.hiddenCategories
+                .filter { it.id !in displayedIds && !it.passwordHash.isNullOrEmpty() }
 
             val mangaCategoryIds = mangaList.map { getCategoryIds(it) }
             val common = mangaCategoryIds.reduceOrNull { set1, set2 -> set1 intersect set2 }.orEmpty()
             val mix = mangaCategoryIds.flatten().toSet() - common
-            val preselected = categories
+            fun preselected(list: List<Category>): List<CheckboxState<Category>> = list
                 .map {
                     when (it.id) {
                         in common -> CheckboxState.State.Checked(it)
@@ -804,7 +809,13 @@ class LibraryViewModel(
                     }
                 }
 
-            dialog.update { Dialog.ChangeCategory(mangaList, preselected) }
+            dialog.update {
+                Dialog.ChangeCategory(
+                    manga = mangaList,
+                    initialSelection = preselected(categories),
+                    hiddenSelection = preselected(hiddenCategories),
+                )
+            }
         }
     }
 
@@ -821,6 +832,7 @@ class LibraryViewModel(
         data class ChangeCategory(
             val manga: List<Manga>,
             val initialSelection: List<CheckboxState<Category>>,
+            val hiddenSelection: List<CheckboxState<Category>> = emptyList(),
         ) : Dialog
 
         data class DeleteManga(val manga: List<Manga>) : Dialog

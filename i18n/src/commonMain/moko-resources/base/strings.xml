@@ -1118,5 +1118,6 @@
     <string name="category_lock_password_too_short">Use at least %d characters</string>
     <string name="category_lock_enter_password">Enter the password of a hidden category</string>
     <string name="category_lock_enter_current_password">Enter the current password to remove it</string>
+    <string name="category_lock_hidden_categories">Hidden categories</string>
     <string name="error_wrong_password">Wrong password</string>
 </resources>

@@ -254,6 +254,7 @@ class BrowseSourceViewModel(
     fun addFavorite(manga: Manga) {
         viewModelScope.launch {
             val categories = getCategories()
+            val hiddenCategories = getHiddenCategories()
             val defaultCategoryId = libraryPreferences.defaultCategory.get()
             val defaultCategory = categories.find { it.id == defaultCategoryId.toLong() }
 
@@ -266,7 +267,7 @@ class BrowseSourceViewModel(
                 }
 
                 // Automatic 'Default' or no categories
-                defaultCategoryId == 0 || categories.isEmpty() -> {
+                defaultCategoryId == 0 || (categories.isEmpty() && hiddenCategories.isEmpty()) -> {
                     moveMangaToCategories(manga)
 
                     changeMangaFavorite(manga)
@@ -277,8 +278,9 @@ class BrowseSourceViewModel(
                     val preselectedIds = getCategories.await(manga.id).map { it.id }
                     setDialog(
                         Dialog.ChangeMangaCategory(
-                            manga,
-                            categories.mapAsCheckboxState { it.id in preselectedIds },
+                            manga = manga,
+                            initialSelection = categories.mapAsCheckboxState { it.id in preselectedIds },
+                            hiddenSelection = hiddenCategories.mapAsCheckboxState { it.id in preselectedIds },
                         ),
                     )
                 }
@@ -295,6 +297,16 @@ class BrowseSourceViewModel(
         return getCategories.subscribe()
             .firstOrNull()
             ?.filterNot { it.isSystemCategory || it.hidden }
+            .orEmpty()
+    }
+
+    /**
+     * Hidden categories, which the category picker lists only after their password.
+     */
+    private suspend fun getHiddenCategories(): List<Category> {
+        return getCategories.subscribe()
+            .firstOrNull()
+            ?.filter { it.hidden && !it.passwordHash.isNullOrEmpty() }
             .orEmpty()
     }
 
@@ -360,6 +372,7 @@ class BrowseSourceViewModel(
         data class ChangeMangaCategory(
             val manga: Manga,
             val initialSelection: List<CheckboxState.State<Category>>,
+            val hiddenSelection: List<CheckboxState<Category>> = emptyList(),
         ) : Dialog
         data class Migrate(val target: Manga, val current: Manga) : Dialog
     }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +36,12 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.tachiyomi.util.category.CategoryPassword
 import eu.kanade.presentation.category.visualName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Security
+import mihon.icons.materialsymbols.rounded.VerifiedUser
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
@@ -194,8 +203,9 @@ fun ChangeCategoryDialog(
     onDismissRequest: () -> Unit,
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
+    hiddenSelection: List<CheckboxState<Category>> = emptyList(),
 ) {
-    if (initialSelection.isEmpty()) {
+    if (initialSelection.isEmpty() && hiddenSelection.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = {
@@ -218,6 +228,28 @@ fun ChangeCategoryDialog(
         return
     }
     var selection by remember { mutableStateOf(initialSelection) }
+    // Hidden categories join the list only after their password, and they drop back out of it when the
+    // dialog goes away, so the next time he picks categories the password is asked again
+    var hiddenRows by remember { mutableStateOf<List<CheckboxState<Category>>>(emptyList()) }
+    var showPasswordPrompt by remember { mutableStateOf(false) }
+    var passwordError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun toggle(state: CheckboxState<Category>) {
+        fun withToggled(list: List<CheckboxState<Category>>): List<CheckboxState<Category>> {
+            val index = list.indexOfFirst { it.value.id == state.value.id }
+            return if (index == -1) {
+                list
+            } else {
+                list.toMutableList().also { it[index] = state.next() }
+            }
+        }
+        selection = withToggled(selection)
+        hiddenRows = withToggled(hiddenRows)
+    }
+
+    val rows = selection + hiddenRows
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -236,10 +268,10 @@ fun ChangeCategoryDialog(
                     onClick = {
                         onDismissRequest()
                         onConfirm(
-                            selection
+                            rows
                                 .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
                                 .map { it.value.id },
-                            selection
+                            rows
                                 .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
                                 .map { it.value.id },
                         )
@@ -250,21 +282,41 @@ fun ChangeCategoryDialog(
             }
         },
         title = {
-            Text(text = stringResource(MR.strings.action_move_category))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(MR.strings.action_move_category),
+                    modifier = Modifier.weight(1f),
+                )
+                // Shown only when there is a hidden category to reach: the shield asks for its password,
+                // and once they are unlocked the same icon locks them again
+                if (hiddenSelection.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            if (hiddenRows.isEmpty()) {
+                                showPasswordPrompt = true
+                            } else {
+                                hiddenRows = emptyList()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (hiddenRows.isEmpty()) {
+                                MaterialSymbols.Rounded.Security
+                            } else {
+                                MaterialSymbols.Rounded.VerifiedUser
+                            },
+                            contentDescription = stringResource(MR.strings.category_lock_hidden_categories),
+                        )
+                    }
+                }
+            }
         },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                selection.forEach { checkbox ->
-                    val onChange: (CheckboxState<Category>) -> Unit = {
-                        val index = selection.indexOf(it)
-                        if (index != -1) {
-                            val mutableList = selection.toMutableList()
-                            mutableList[index] = it.next()
-                            selection = mutableList.toList()
-                        }
-                    }
+                rows.forEach { checkbox ->
+                    val onChange: (CheckboxState<Category>) -> Unit = { toggle(it) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -295,6 +347,33 @@ fun ChangeCategoryDialog(
             }
         },
     )
+
+    if (showPasswordPrompt) {
+        CategoryPasswordPromptDialog(
+            title = stringResource(MR.strings.action_unlock_category),
+            description = stringResource(MR.strings.category_lock_enter_password),
+            error = passwordError,
+            onDismissRequest = {
+                showPasswordPrompt = false
+                passwordError = false
+            },
+            onSubmit = { password ->
+                scope.launch {
+                    // Same digest check the library unlock uses, so a category password works here too
+                    val matches = withContext(Dispatchers.Default) {
+                        hiddenSelection.any { CategoryPassword.verify(password, it.value.passwordHash) }
+                    }
+                    if (matches) {
+                        hiddenRows = hiddenSelection
+                        passwordError = false
+                        showPasswordPrompt = false
+                    } else {
+                        passwordError = true
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable

@@ -226,6 +226,7 @@ fun LibraryTab() {
         is LibraryViewModel.Dialog.ChangeCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                hiddenSelection = dialog.hiddenSelection,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = {
                     viewModel.clearSelection()

@@ -196,6 +196,7 @@ fun MangaScreen(
         is MangaViewModel.Dialog.ChangeCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                hiddenSelection = dialog.hiddenSelection,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = { navigator.push(CategoryRoute) },
                 onConfirm = { include, _ ->

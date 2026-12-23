@@ -273,6 +273,7 @@ fun BrowseSourceScreen(
         is BrowseSourceViewModel.Dialog.ChangeMangaCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                hiddenSelection = dialog.hiddenSelection,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = { navigator.push(CategoryRoute) },
                 onConfirm = { include, _ ->
