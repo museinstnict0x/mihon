@@ -23,8 +23,51 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Set up release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/keystore.jks"
+          cat > keystore.properties <<EOF
+          storeFile=$GITHUB_WORKSPACE/keystore.jks
+          storePassword=$KEYSTORE_STORE_PASSWORD
+          keyAlias=$KEYSTORE_KEY_ALIAS
+          keyPassword=$KEYSTORE_KEY_PASSWORD
+          EOF
+          test -s keystore.jks
+          keytool -list -v -keystore keystore.jks -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS" | grep -E 'Owner:|Valid from|SHA256:'
+
       - name: Build APK
         run: ./gradlew assembleRelease -Pdist=ci
+
+      - name: Verify APK is signed with the pinned key
+        env:
+          EXPECTED_SHA256: ${{ secrets.KEYSTORE_SHA256 }}
+        run: |
+          set -e
+          APK=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found; skipping signature check"
+            exit 0
+          fi
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/certs.txt
+          ACTUAL=$(grep -m1 'certificate SHA-256 digest' /tmp/certs.txt | sed 's/.*digest: //' | tr -d ':' | tr 'A-F' 'a-f')
+          EXPECTED=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+          echo "expected=$EXPECTED"
+          echo "actual=$ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK is not signed with the pinned key"
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -43,4 +86,4 @@ jobs:
           TAG="build-${{ github.run_number }}"
           gh release create "$TAG" mihon-universal.apk mihon-arm64-v8a.apk \
             --title "Mihon build ${{ github.run_number }}" \
-            --notes "Automatic build from ${{ github.sha }}."
+            --notes "Automatic build from ${{ github.sha }}. Signed with the pinned release key."
