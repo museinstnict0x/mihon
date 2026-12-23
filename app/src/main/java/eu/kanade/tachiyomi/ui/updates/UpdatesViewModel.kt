@@ -258,7 +258,8 @@ class UpdatesViewModel(
     }
 
     suspend fun updateLibrary(): Boolean {
-        val started = LibraryUpdateWorker.startNow(context.workManager)
+        // A refresh from this screen always covers the whole library, whatever the category update filters are
+        val started = LibraryUpdateWorker.startNow(context.workManager, allCategories = true)
         _events.send(Event.LibraryUpdateTriggered(started))
         return started
     }
