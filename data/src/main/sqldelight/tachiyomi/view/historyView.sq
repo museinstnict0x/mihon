@@ -42,6 +42,15 @@ FROM historyView
 WHERE historyView.readAt IS NOT NULL
 AND maxReadAtChapterId = historyView.chapterId
 AND lower(historyView.title) LIKE ('%' || :query || '%')
+-- Same rule as Updates: a manga that sits in any hidden category stays out of History, even when it is also in a
+-- visible one. Only the display is filtered, nothing is deleted, so unlocking the category brings the entries back.
+AND NOT EXISTS (
+    SELECT 1
+    FROM manga_category
+    JOIN category ON category.id = manga_category.category_id
+    WHERE manga_category.manga_id = historyView.mangaId
+    AND category.hidden = 1
+)
 ORDER BY readAt DESC;
 
 getLatestHistory:
@@ -63,5 +72,13 @@ ON manga.id = history.manga_id
 JOIN chapter
 ON chapter.id = history.chapter_id
 WHERE history.read_at IS NOT NULL
+-- The "continue reading" entry on the History screen reads this, so it must not open a hidden manga either.
+AND NOT EXISTS (
+    SELECT 1
+    FROM manga_category
+    JOIN category ON category.id = manga_category.category_id
+    WHERE manga_category.manga_id = manga.id
+    AND category.hidden = 1
+)
 ORDER BY history.read_at DESC
 LIMIT 1;
