@@ -50,6 +50,7 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.NoChaptersException
@@ -95,6 +96,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var getLibraryManga: GetLibraryManga
 
     @Inject private lateinit var getManga: GetManga
+
+    @Inject private lateinit var getCategories: GetCategories
 
     @Inject private lateinit var fetchInterval: FetchInterval
 
@@ -262,6 +265,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
         val updateDetails = libraryPreferences.autoUpdateMetadata.get()
 
+        // A manga in a hidden category never reaches the Updates feed, so its chapters must not raise
+        // the unseen count on the Updates tab either.
+        val hiddenCategoryIds = getCategories.await()
+            .filter { it.hidden }
+            .map { it.id }
+            .toSet()
+
         coroutineScope {
             mangaToUpdate.groupBy { it.manga.source }.values
                 .sortedByDescending { it.size }
@@ -294,9 +304,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                                 hasDownloads.store(true)
                                             }
 
-                                            // Sources update concurrently, and getAndSet is a separate read and write
-                                            synchronized(libraryPreferences.newUpdatesCount) {
-                                                libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
+                                            if (libraryManga.categories.none { it in hiddenCategoryIds }) {
+                                                // Sources update concurrently, so guard the read-modify-write
+                                                synchronized(libraryPreferences.newUpdatesCount) {
+                                                    libraryPreferences.newUpdatesCount.getAndSet {
+                                                        it + newChapters.size
+                                                    }
+                                                }
                                             }
 
                                             // Convert to the manga that contains new chapters
